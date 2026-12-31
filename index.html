@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Raven's Ascii App</title>
+<style>
+  body {
+    background: #101010;
+    color: #ddd;
+    font-family: 'Segoe UI', sans-serif;
+    margin: 0;
+    padding: 12px;
+  }
+  h1 {
+    color: #A3123A;
+    font-size: 1.4rem;
+    margin: 0 0 10px;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  button {
+    background: #A3123A;
+    color: #000;
+    border: none;
+    padding: 8px 14px;
+    font-weight: bold;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  button:active { background: #7E0E2C; }
+  label { font-size: 0.9rem; }
+  input[type="range"] { accent-color: #A3123A; }
+  #output {
+    background: #0b0b0b;
+    padding: 8px;
+    font-family: Consolas, monospace;
+    font-size: 6px;
+    line-height: 1;
+    white-space: pre;
+    overflow: auto;
+    max-height: 75vh;
+    border-radius: 4px;
+  }
+  #drop {
+    border: 2px dashed #444;
+    padding: 20px;
+    text-align: center;
+    border-radius: 8px;
+    margin-bottom: 10px;
+  }
+  #drop.over { border-color: #A3123A; }
+</style>
+</head>
+<body>
+<h1>Raven's Ascii App</h1>
+
+<div id="drop">Drag & drop an image here or click "Open Image"</div>
+
+<div class="controls">
+  <input type="file" id="file" accept="image/*" hidden>
+  <button onclick="document.getElementById('file').click()">Open Image</button>
+  <button onclick="saveTxt()">Save TXT</button>
+  <button onclick="saveHtml()">Save HTML</button>
+  <label><input type="checkbox" id="color" checked onchange="render()"> Color</label>
+  <label>Width: <input type="range" id="width" min="40" max="300" value="140" oninput="render()"></label>
+  <span id="widthVal">140</span>
+</div>
+
+<div id="output"></div>
+
+<script>
+const CHARS = "@$B%8&WM#*oahkbdpqwmZO0QLCJUYXzcvunxrjft/\\|()1{}[]?-_+~<>i!lI;:,\"^`'. ";
+
+let img = null;
+
+const fileInput = document.getElementById('file');
+const drop = document.getElementById('drop');
+const output = document.getElementById('output');
+const widthSlider = document.getElementById('width');
+const widthVal = document.getElementById('widthVal');
+
+fileInput.addEventListener('change', e => {
+  if (e.target.files[0]) loadImage(e.target.files[0]);
+});
+
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => {
+  e.preventDefault();
+  drop.classList.remove('over');
+  if (e.dataTransfer.files[0]) loadImage(e.dataTransfer.files[0]);
+});
+
+function loadImage(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    const i = new Image();
+    i.onload = () => { img = i; render(); };
+    i.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function render() {
+  widthVal.textContent = widthSlider.value;
+  if (!img) return;
+
+  const w = parseInt(widthSlider.value);
+  const h = Math.max(1, Math.floor(img.height / img.width * w * 0.5));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h).data;
+
+  const gray = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const r = data[i*4], g = data[i*4+1], b = data[i*4+2];
+    gray[i] = Math.round(0.299*r + 0.587*g + 0.114*b);
+  }
+  let min = 255, max = 0;
+  for (const v of gray) { if (v < min) min = v; if (v > max) max = v; }
+  const range = max - min || 1;
+  for (let i = 0; i < w * h; i++) {
+    gray[i] = Math.round((gray[i] - min) / range * 255);
+  }
+
+  const useColor = document.getElementById('color').checked;
+  const n = CHARS.length;
+  let html = '';
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = y * w + x;
+      const ch = CHARS[Math.floor(gray[idx] * n / 256)];
+      if (useColor) {
+const r = data[idx*4], g = data[idx*4+1], b = data[idx*4+2];
+        html += `<span style="color:rgb(${r},${g},${b})">${ch}</span>`;
+      } else {
+        html += ch;
+      }
+    }
+    html += '\n';
+  }
+  output.innerHTML = html;
+}
+
+function saveTxt() {
+  if (!img) return alert('Please open an image first');
+  const text = output.textContent;
+  const blob = new Blob([text], {type: 'text/plain'});
+  download(blob, 'ascii.txt');
+}
+
+function saveHtml() {
+  if (!img) return alert('Please open an image first');
+  const html = '<!DOCTYPE html><meta charset="utf-8"><body style="background:#000;margin:0"><pre style="font-family:Consolas,monospace;font-size:8px;line-height:1">' + output.innerHTML + '</pre></body>';
+  const blob = new Blob([html], {type: 'text/html'});
+  download(blob, 'ascii.html');
+}
+
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+}
+</script>
+</body>
+</html>
