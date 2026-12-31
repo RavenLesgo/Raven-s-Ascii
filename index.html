@@ -69,6 +69,7 @@
   <button onclick="saveTxt()">Save TXT</button>
   <button onclick="saveHtml()">Save HTML</button>
   <label><input type="checkbox" id="color" checked onchange="render()"> Color</label>
+  <label><input type="checkbox" id="invert" onchange="render()"> Invert</label>
   <label>Width: <input type="range" id="width" min="40" max="300" value="140" oninput="render()"></label>
   <span id="widthVal">140</span>
 </div>
@@ -119,7 +120,12 @@ function render() {
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
+
+  // Заливаем чёрным ДО отрисовки: прозрачные пиксели станут чёрными, а не "дырами"
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
+
   const data = ctx.getImageData(0, 0, w, h).data;
 
   const gray = new Uint8Array(w * h);
@@ -127,22 +133,25 @@ function render() {
     const r = data[i*4], g = data[i*4+1], b = data[i*4+2];
     gray[i] = Math.round(0.299*r + 0.587*g + 0.114*b);
   }
+
   let min = 255, max = 0;
   for (const v of gray) { if (v < min) min = v; if (v > max) max = v; }
   const range = max - min || 1;
   for (let i = 0; i < w * h; i++) {
     gray[i] = Math.round((gray[i] - min) / range * 255);
   }
-
-  const useColor = document.getElementById('color').checked;
+const useColor = document.getElementById('color').checked;
+  const invert = document.getElementById('invert').checked;
   const n = CHARS.length;
   let html = '';
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const idx = y * w + x;
-      const ch = CHARS[Math.floor(gray[idx] * n / 256)];
+      let gVal = gray[idx];
+      if (invert) gVal = 255 - gVal;
+      const ch = CHARS[Math.floor(gVal * n / 256)];
       if (useColor) {
-const r = data[idx*4], g = data[idx*4+1], b = data[idx*4+2];
+        const r = data[idx*4], g = data[idx*4+1], b = data[idx*4+2];
         html += `<span style="color:rgb(${r},${g},${b})">${ch}</span>`;
       } else {
         html += ch;
